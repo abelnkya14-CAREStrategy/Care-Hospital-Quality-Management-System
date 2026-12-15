@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Care Hospital Quality Portal | Care Strategy LLC</title>
+<meta name="claude:search" content="Hospital quality management system demo for Tanzania, for QI officers and Work Improvement Teams. Role-based sign-in, live department dashboard, indicators, incidents, CAPA, 5S audits, KAIZEN projects, IPC and patient feedback. Teal portal with charts.">
+<style>
+:root{color-scheme:light;--t:#0f766e;--d:#0b3b3c;--a:#d99a1b;--r:#c2413b;--g:#2f8f5b;--bg:#eef6f5;--c:#fff;--x:#12292a;--l:#cfe3e1;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--t:#2bb3a6;--bg:#081c1d;--c:#102a2b;--x:#e5f2f1;--l:#234647}}
+:root[data-theme="dark"]{color-scheme:dark;--t:#2bb3a6;--bg:#081c1d;--c:#102a2b;--x:#e5f2f1;--l:#234647}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--x)}
+header,nav{background:var(--d);color:#fff;padding:10px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}header b{font-size:18px;margin-right:auto}nav{padding-top:0}
+button,input,select{font:inherit;padding:7px 10px;border-radius:6px;border:1px solid var(--l);background:var(--c);color:var(--x)}
+button{cursor:pointer;background:var(--t);border-color:var(--t);color:#fff}nav button{background:none;border-color:#ffffff40}nav button.on{background:var(--a);color:#12292a}
+main{padding:16px;max-width:1200px;margin:auto}.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.card{background:var(--c);border:1px solid var(--l);border-radius:10px;padding:14px;margin-bottom:12px;overflow-x:auto}.k b{display:block;font-size:24px;color:var(--t)}h2,h3{margin:0 0 10px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px;border-bottom:1px solid var(--l);vertical-align:top}.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:end}.bad{color:var(--r);font-weight:600}.good{color:var(--g)}
+#login{max-width:360px;margin:8vh auto}#login input,#login button{width:100%;margin-bottom:8px}svg{width:100%;height:auto}svg text{fill:var(--x);font-size:10px}
+</style></head><body><div id="app"></div>
+<script>
+const KEY='careQMS1',$=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),day=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10);
+const U=['OPD','Emergency','Theatre','Medical ward','Surgical ward','Maternity','Paediatrics','ICU','Pharmacy','Laboratory','Radiology','CSSD','Laundry','Administration'];
+const tx=(k,l)=>[k,l],num=(k,l)=>[k,l,'number'],dt=(k,l)=>[k,l,'date'],sel=(k,l,o)=>[k,l,o],unit=sel('unit','Department',U);
+const M={
+'Governance':{key:'gov',cols:[sel('kind','Type',['Quality policy','Objective','QIT meeting','Management review']),tx('note','Statement or decision'),tx('owner','Responsible'),dt('date','Date')]},
+'Documents':{key:'doc',cols:[tx('title','Title'),sel('kind','Type',['Policy','SOP','Clinical guideline','Work instruction','Form']),tx('ver','Version'),tx('owner','Approver'),dt('date','Next review')],flow:['Draft','In review','Approved','Obsolete']},
+'Indicators':{key:'kpi',cols:[tx('name','Indicator'),sel('goal','Better when',['Lower','Higher']),num('target','Target'),num('actual','Actual')]},
+'Incidents & risks':{key:'inc',cols:[unit,sel('kind','Type',['Adverse event','Near miss','Sentinel event','Medication error','Patient fall','Risk']),num('sev','Severity 1-5'),num('like','Likelihood 1-5'),tx('note','What happened'),tx('rca','Root cause'),dt('date','Date')],flow:['Reported','Under RCA','Closed']},
+'CAPA':{key:'capa',cols:[unit,tx('note','Action'),tx('owner','Owner'),dt('date','Deadline'),tx('proof','Verification evidence needed')],flow:['Open','In progress','Verify','Closed']},
+'WIT & KAIZEN':{key:'wit',cols:[unit,tx('owner','WIT leader'),tx('note','Problem being solved'),tx('target','Target')],flow:['Plan','Do','Study','Act','Completed']},
+'5S audits':{key:'fs',cols:[unit,...['Sort','Set','Shine','Standardize','Sustain'].map(n=>num(n,n+' 0-20')),dt('date','Date')]},
+'Internal audits':{key:'aud',cols:[unit,tx('note','Checklist area and finding'),num('score','Compliance %'),dt('date','Audit date')],flow:['Scheduled','Findings open','Closed']},
+'IPC':{key:'ipc',cols:[unit,num('seen','Hand hygiene moments observed'),num('done','Moments complied'),num('waste','Medical waste (kg)'),dt('date','Date')]},
+'Patient feedback':{key:'fb',cols:[unit,sel('kind','Type',['Compliment','Complaint','Suggestion','Survey']),num('score','Rating 1-5'),tx('note','Comment'),dt('date','Date')],flow:['Received','Being resolved','Resolved']},
+'Training':{key:'trn',cols:[tx('who','Staff name'),unit,sel('course','Course',['Orientation','5S-KAIZEN','IPC','Patient safety','BLS']),dt('date','Date completed'),dt('exp','Refresher due')]}};
+const ALL=['Dashboard',...Object.keys(M),'Users','Audit trail'];
+const ROLES={'System Admin':ALL,'Quality Manager (QI)':ALL.filter(p=>p!='Users'),'WIT Leader':['Dashboard','Documents','Incidents & risks','CAPA','WIT & KAIZEN','5S audits','IPC'],'Department staff':['Dashboard','Documents','Incidents & risks','Patient feedback'],'Hospital Management':ALL.filter(p=>!['Users','Audit trail'].includes(p))};
+const canAdd=p=>me.role!='Hospital Management'&&!(p=='Documents'&&['WIT Leader','Department staff'].includes(me.role));
+const canEdit=p=>canAdd(p)&&me.role!='Department staff';
+function seed(){return{users:[['admin','Admin@2026','System Admin'],['quality','Quality@2026','Quality Manager (QI)'],['wit','Wit@2026','WIT Leader'],['staff','Staff@2026','Department staff'],['manager','Manager@2026','Hospital Management']].map(([u,p,role])=>({u,p,role})),
+live:Object.fromEntries(U.map(u=>[u,10+(Math.random()*40|0)])),log:[],trend:[14,12,15,10,9,7],
+gov:[{kind:'Objective',note:'Reduce average OPD waiting time',owner:'QIT',date:day(60)}],doc:[{title:'Hand hygiene SOP',kind:'SOP',ver:'2.0',owner:'QI officer',date:day(180),st:'Approved'}],
+kpi:[['Hospital-acquired infections %','Lower',3,4.2],['Medication errors per month','Lower',2,3],['Patient falls per month','Lower',1,0],['OPD waiting time (min)','Lower',60,74],['Bed occupancy %','Lower',85,81],['Discharge turnaround (hours)','Lower',4,5],['Readmission rate %','Lower',5,3.8],['Patient satisfaction %','Higher',85,79]].map(([name,goal,target,actual])=>({name,goal,target,actual})),
+inc:[{unit:'Maternity',kind:'Near miss',sev:4,like:3,note:'Delayed blood supply',rca:'',date:day(-2),st:'Under RCA'},{unit:'Medical ward',kind:'Patient fall',sev:3,like:2,note:'Fall beside bed',rca:'Bed rail broken',date:day(-9),st:'Closed'}],
+capa:[{unit:'Maternity',note:'Set up blood stock alert',owner:'Lab in-charge',date:day(-1),proof:'Alert log',st:'In progress'}],wit:[{unit:'OPD',owner:'Sample leader',note:'Long queues at registration',target:'Under 20 minutes',st:'Do'}],
+fs:U.slice(0,8).map(u=>{const v=()=>9+(Math.random()*11|0);return{unit:u,Sort:v(),Set:v(),Shine:v(),Standardize:v(),Sustain:v(),date:day(-14)}}),
+aud:[{unit:'Laboratory',note:'Equipment calibration records',score:78,date:day(-5),st:'Findings open'}],ipc:[{unit:'ICU',seen:50,done:39,waste:12,date:day(-1)}],fb:[{unit:'OPD',kind:'Complaint',score:2,note:'Waited too long',date:day(-3),st:'Received'}],trn:[{who:'Sample Nurse',unit:'ICU',course:'IPC',date:day(-300),exp:day(40)}]}}
+let S,me,page='Dashboard';try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}S=S||seed();
+const save=m=>{S.log.unshift([new Date().toLocaleString(),me?.u||'-',m]);S.log=S.log.slice(0,200);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const btn=(a,i,t)=>`<button data-a="${a}" data-i="${i}">${t}</button>`;
+const table=(h,r)=>`<div class="card"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(c=>`<tr>${c.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')||'<tr><td>No records yet.</td></tr>'}</table></div>`;
+const input=([k,l,t])=>`<label>${l}<br>${Array.isArray(t)?`<select name="${k}">${t.map(o=>`<option>${o}</option>`).join('')}</select>`:`<input name="${k}" type="${t||'text'}" ${t=='number'?`min="0" step="any" ${/sev|like|^score$/.test(k)?'':''}`:''} ${['rca','proof'].includes(k)?'':'required'}>`}</label>`;
+const bars=(title,rows)=>{const m=Math.max(1,...rows.map(r=>r[1]));return`<div class="card"><h3>${title}</h3><svg viewBox="0 0 300 ${Math.max(1,rows.length)*22}">${rows.map(([k,v],i)=>`<text x="0" y="${i*22+13}">${esc(k)}</text><rect x="100" y="${i*22+3}" height="14" rx="3" width="${v/m*165}" fill="var(--t)"/><text x="${105+v/m*165}" y="${i*22+13}">${v}</text>`).join('')}</svg></div>`};
+const donut=(title,v,n)=>{const p=n?Math.round(v/n*100):0;return`<div class="card"><h3>${title}</h3><svg viewBox="0 0 120 120" style="max-width:160px"><g fill="none" stroke-width="16"><circle cx="60" cy="60" r="46" stroke="var(--l)"/><circle cx="60" cy="60" r="46" stroke="var(--t)" pathLength="100" stroke-dasharray="${p} 100" transform="rotate(-90 60 60)"/></g><text x="60" y="65" text-anchor="middle">${p}%</text></svg><div>${v} of ${n}</div></div>`};
+const trend=a=>`<div class="card"><h3>Incidents per month</h3><svg viewBox="0 0 300 120"><polyline fill="none" stroke="var(--a)" stroke-width="3" points="${a.map((v,i)=>`${15+i*54},${100-v*5}`)}"/>${a.map((v,i)=>`<text x="${10+i*54}" y="${92-v*5}">${v}</text><text x="${8+i*54}" y="117">${['Jun','Jul','Aug','Sep','Oct','Nov'][i]}</text>`).join('')}</svg></div>`;
+const fsPct=r=>['Sort','Set','Shine','Standardize','Sustain'].reduce((a,k)=>a+Math.min(20,+r[k]),0);
+const latest=u=>S.fs.filter(r=>r.unit==u).sort((a,b)=>a.date.localeCompare(b.date)).pop();
+const met=k=>k.goal=='Lower'?+k.actual<=+k.target:+k.actual>=+k.target;
+function dash(){const openI=S.inc.filter(i=>i.st!='Closed'),late=S.capa.filter(c=>c.st!='Closed'&&c.date<day(0)),seen=S.ipc.reduce((a,r)=>a+ +r.seen,0),done=S.ipc.reduce((a,r)=>a+ +r.done,0);
+return`<p>Updated ${new Date().toLocaleTimeString()}. Waiting times are simulated.</p><div class="grid">${[['Open incidents',openI.length],['High-risk open (score 12+)',openI.filter(i=>i.sev*i.like>=12).length],['Overdue CAPA',late.length],['Open complaints',S.fb.filter(f=>f.kind=='Complaint'&&f.st!='Resolved').length],['Active KAIZEN projects',S.wit.filter(w=>w.st!='Completed').length]].map(k=>`<div class="card k">${k[0]}<b>${k[1]}</b></div>`).join('')}</div>
+<h3>Quality indicators</h3><div class="grid">${S.kpi.map(k=>`<div class="card k">${esc(k.name)}<b class="${met(k)?'good':'bad'}">${esc(k.actual)}</b>Target ${esc(k.target)}, ${met(k)?'met':'not met'}</div>`).join('')}</div>
+<div class="grid">${donut('Hand hygiene compliance',done,seen)}${donut('CAPA closed',S.capa.filter(c=>c.st=='Closed').length,S.capa.length)}${trend(S.trend)}${bars('Latest 5S score (out of 100)',U.filter(latest).map(u=>[u,fsPct(latest(u))]))}</div>
+<h3>Departments and sections</h3><div class="grid">${U.map(u=>{const n=openI.filter(i=>i.unit==u).length,c=S.capa.filter(x=>x.unit==u&&x.st!='Closed').length,f=latest(u),w=S.live[u];return`<div class="card"><h3>${u}</h3><div class="${w>45?'bad':''}">Waiting time ${w} min</div><div class="${n?'bad':''}">Open incidents ${n}</div><div>Open actions ${c}</div><div>5S score ${f?fsPct(f):'not audited'}</div></div>`}).join('')}</div>`}
+function module(p){const m=M[p],rows=S[m.key],flag=(k,r)=>(k=='date'&&((m.key=='capa'&&r.st!='Closed')||m.key=='doc')&&r.date<day(0))||(k=='exp'&&r.exp<day(60));
+return(canAdd(p)?`<form class="card row" data-f="${m.key}">${m.cols.map(input).join('')}<button>${m.key=='kpi'?'Add or update':'Add record'}</button></form>`:'<p>Your role can view these records.</p>')+`<div class="row">${btn('csv',p,'Download CSV')}</div>`+table([...m.cols.map(c=>c[1]),...(m.key=='inc'?['Risk score']:m.key=='fs'?['Total %']:[]),m.flow?'Status':'',''],rows.map((r,i)=>[...m.cols.map(([k])=>`<span class="${flag(k,r)?'bad':''}">${esc(r[k])}</span>`),...(m.key=='inc'?[`<span class="${r.sev*r.like>=12?'bad':''}">${r.sev*r.like}</span>`]:m.key=='fs'?[fsPct(r)]:[]),m.flow?r.st+(canEdit(p)?' '+btn('next',i,'Change'):''):'',canEdit(p)?btn('del',i,'Remove'):'']))}
+function view(){if(page=='Dashboard')return dash();if(M[page])return module(page);
+if(page=='Users')return`<form class="card row" data-f="user">${[tx('u','Username'),['p','Password','password'],sel('role','Role',Object.keys(ROLES))].map(input).join('')}<button>Add or reset user</button></form>`+table(['Username','Role',''],S.users.map((u,i)=>[esc(u.u),u.role,u.u=='admin'?'':btn('deluser',i,'Remove')]));
+return table(['Time','User','Action'],S.log.map(l=>l.map(esc)))}
+function draw(){if(!me){$('#app').innerHTML=`<form id="login" class="card" data-f="login"><h2>Hospital Quality Portal</h2><p>For QI officers and Work Improvement Teams</p><input name="u" placeholder="Username" aria-label="Username" required><input name="p" type="password" placeholder="Password" aria-label="Password" required><button>Sign in</button><div class="bad" id="err" role="alert"></div><small>Care Strategy LLC, Moshi, Tanzania</small></form>`;return}
+$('#app').innerHTML=`<header><b>Care Hospital Quality</b>${esc(me.u)} (${me.role})${btn('exit','','Sign out')}</header><nav>${ROLES[me.role].map(p=>`<button data-p="${p}" class="${p==page?'on':''}">${p}</button>`).join('')}</nav><main><h2>${page}</h2>${view()}<small>Owned by Care Strategy LLC. Demonstration data.</small></main>`}
+const dl=window.claude?.use?.('downloads');
+async function file(n,t){const d=await dl;if(d){try{await d.save({filename:n,data:t})}catch(e){}return}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t]));a.download=n;a.click()}
+const cell=v=>'"'+String(v??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+document.addEventListener('submit',e=>{e.preventDefault();const f=e.target.dataset.f,o=Object.fromEntries(new FormData(e.target));
+if(f=='login'){me=S.users.find(u=>u.u==o.u&&u.p==o.p);if(!me){$('#err').textContent='Wrong username or password.';return}page='Dashboard';save('Signed in')}
+else if(f=='user'){S.users=S.users.filter(u=>u.u!=o.u);S.users.push(o.u=='admin'?{...o,role:'System Admin'}:o);save('Saved user '+o.u)}
+else{const m=M[page];if(m.flow)o.st=m.flow[0];const old=f=='kpi'?S.kpi.findIndex(k=>k.name==o.name):-1;if(old>=0){save(`Indicator ${o.name}: ${S.kpi[old].actual} changed to ${o.actual}`);S.kpi[old]=o;save('Indicator saved')}else{S[f].push(o);if(f=='inc')S.trend[5]++;save('Added record: '+page)}}draw()});
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-a],button[data-p]');if(!b)return;const{a,i,p}=b.dataset,m=M[page];
+if(p)page=p;else if(a=='exit'){save('Signed out');me=null}
+else if(a=='next'){const r=S[m.key][i];r.st=m.flow[(m.flow.indexOf(r.st)+1)%m.flow.length];save(page+' record '+(+i+1)+' status: '+r.st)}
+else if(a=='del'){if(b.textContent!='Confirm remove'){b.textContent='Confirm remove';return}const[x]=S[m.key].splice(i,1);save('Removed from '+page+': '+JSON.stringify(x))}
+else if(a=='deluser'){S.users.splice(i,1);save('Removed a user')}
+else if(a=='csv'){const x=M[i],k=[...x.cols.map(c=>c[0]),...(x.flow?['st']:[])];file(x.key+'.csv',[k,...S[x.key].map(r=>k.map(c=>r[c]))].map(r=>r.map(cell).join(',')).join('\n'));return}
+draw()});
+addEventListener('storage',e=>{if(e.key==KEY&&e.newValue){S=JSON.parse(e.newValue);draw()}});
+setInterval(()=>{const u=U[Math.random()*U.length|0];S.live[u]=Math.max(5,S.live[u]+(Math.random()<.5?-3:3));if(me&&page=='Dashboard')draw()},4000);
+draw();
+</script></body></html>
